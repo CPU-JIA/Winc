@@ -164,6 +164,7 @@ LangString OpenFolderVerb ${LANG_SIMPCHINESE} "在 Winc 中打开"
   !insertmacro ${Action} MARKDOWN markdown
   !insertmacro ${Action} MD markdown
   !insertmacro ${Action} MDOWN markdown
+  !insertmacro ${Action} METAL code
   !insertmacro ${Action} MJS javascript
   !insertmacro ${Action} MK script
   !insertmacro ${Action} MKD markdown

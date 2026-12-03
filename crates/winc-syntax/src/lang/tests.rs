@@ -50,6 +50,18 @@ fn detects_by_name_and_extension() {
     assert_eq!(detect("rules.mk").indent_unit, "\t");
 }
 
+#[test]
+fn detects_metal_and_keeps_its_qualifiers_out_of_cpp() {
+    assert_eq!(detect("shader.metal").name, "Metal");
+    assert_eq!(detect("SHADER.METAL").id, "metal");
+    for word in ["kernel", "vertex", "fragment", "device", "threadgroup"] {
+        assert!(has("shader.metal", word), "{word}");
+        assert!(!has("main.cpp", word), "{word}");
+    }
+    assert!(builtin("shader.metal", "float4"));
+    assert!(has("shader.metal", "return"));
+}
+
 /// 用户为扩展名指定的语言只用于内置规则认不出的扩展名，不区分大小写，排在 `#!` 行之前。
 #[test]
 fn extension_languages_cover_only_unrecognized_extensions() {

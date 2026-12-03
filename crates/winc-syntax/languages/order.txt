@@ -10,6 +10,7 @@ c
 cpp
 objective-c
 objective-cpp
+metal
 java
 kotlin
 swift

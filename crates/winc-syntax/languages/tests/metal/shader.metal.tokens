@@ -1,0 +1,62 @@
+  1 | #include <metal_stdlib>
+    | ^^^^^^^^ decorator
+    |          ^^^^^^^^^^^^^^ string
+  2 | using namespace metal;
+    | ^^^^^ keyword
+    |       ^^^^^^^^^ keyword
+  3 | 
+  4 | struct VertexOut {
+    | ^^^^^^ keyword
+  5 |     float4 clipPosition [[position]];
+    |     ^^^^^^ builtin
+    |                         ^^^^^^^^^^^^ decorator
+  6 | };
+  7 | 
+  8 | vertex VertexOut vertex_main(const device float4* vertices [[buffer(0)]],
+    | ^^^^^^ keyword
+    |                  ^^^^^^^^^^^ function
+    |                              ^^^^^ keyword
+    |                                    ^^^^^^ keyword
+    |                                           ^^^^^^ builtin
+    |                                                            ^^^^^^^^^^^^^ decorator
+  9 |                              uint index [[vertex_id]]) {
+    |                              ^^^^ builtin
+    |                                         ^^^^^^^^^^^^^ decorator
+ 10 |     // The clip-space position is passed to the rasterizer.
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment
+ 11 |     return {vertices[index]};
+    |     ^^^^^^ keyword
+ 12 | }
+ 13 | 
+ 14 | fragment half4 fragment_main() {
+    | ^^^^^^^^ keyword
+    |          ^^^^^ builtin
+    |                ^^^^^^^^^^^^^ function
+ 15 |     return half4(0.25h, 0.5h, 1.0h, 1.0h);
+    |     ^^^^^^ keyword
+    |            ^^^^^ builtin
+    |                  ^^^^^ number
+    |                         ^^^^ number
+    |                               ^^^^ number
+    |                                     ^^^^ number
+ 16 | }
+ 17 | 
+ 18 | kernel void clear_buffer(device float4* output [[buffer(0)]],
+    | ^^^^^^ keyword
+    |        ^^^^ builtin
+    |             ^^^^^^^^^^^^ function
+    |                          ^^^^^^ keyword
+    |                                 ^^^^^^ builtin
+    |                                                ^^^^^^^^^^^^^ decorator
+ 19 |                          uint index [[thread_position_in_grid]]) {
+    |                          ^^^^ builtin
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ decorator
+ 20 |     uint offset[] = {0, 1};
+    |     ^^^^ builtin
+    |                      ^ number
+    |                         ^ number
+ 21 |     output[offset[index % 2]] = float4(0.0f);
+    |                           ^ number
+    |                                 ^^^^^^ builtin
+    |                                        ^^^^ number
+ 22 | }

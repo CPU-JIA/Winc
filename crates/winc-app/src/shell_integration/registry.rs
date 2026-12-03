@@ -106,6 +106,7 @@ pub(super) const FILE_TYPES: &[&str] = &[
     "MARKDOWN",
     "MD",
     "MDOWN",
+    "METAL",
     "MJS",
     "MK",
     "MKD",

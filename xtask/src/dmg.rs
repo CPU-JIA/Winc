@@ -782,6 +782,7 @@ const TEXT_EXTENSIONS: &[&str] = &[
     "markdown",
     "md",
     "mdown",
+    "metal",
     "mjs",
     "mk",
     "mkd",
