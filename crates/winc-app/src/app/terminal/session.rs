@@ -13,6 +13,54 @@ struct SavedShell {
     output: String,
 }
 
+impl TerminalPanel {
+    /// 新 shell 全部建好后，按保存的顺序重新组合标签；编号仅指这批恢复的 shell。
+    pub(super) fn restore_tab_layout(&mut self, layout: &[TerminalTabLayout], ids: &[u16]) {
+        let focused = self.group_at;
+        for tab in layout {
+            let Some(end) = tab.first.checked_add(tab.shares.len()) else {
+                continue;
+            };
+            let Some(panes) = ids.get(tab.first..end).filter(|panes| !panes.is_empty()) else {
+                continue;
+            };
+            let Some(group) = self.group_of(panes[0]) else {
+                continue;
+            };
+            if !panes.iter().all(|id| self.group_of(*id) == Some(group)) {
+                continue;
+            }
+            self.swap_group(group);
+            let selected = self.tab().map(|tab| tab.id);
+            let slot = self.index_of(panes[0]).unwrap();
+            let mut all = Vec::with_capacity(panes.len());
+            for (&id, &share) in panes.iter().zip(&tab.shares) {
+                let index = self.index_of(id).unwrap();
+                let (mut remaining, active) = self.take_group(index);
+                let at = remaining.iter().position(|pane| pane.id == id).unwrap();
+                let mut pane = remaining.remove(at);
+                pane.share = share;
+                all.push(pane);
+                if !remaining.is_empty() {
+                    self.put_group(
+                        index,
+                        remaining,
+                        active.saturating_sub(usize::from(at < active)),
+                    );
+                }
+            }
+            let slot = slot.min(self.tabs.len());
+            self.put_group(slot, all, tab.active);
+            self.active = if tab.selected {
+                slot
+            } else {
+                selected.and_then(|id| self.index_of(id)).unwrap_or(slot)
+            };
+        }
+        self.swap_group(focused);
+    }
+}
+
 impl App {
     /// `slots` 只包括会保存的文件和备份；终端位置不计算临时输出和无备份的新文件。
     pub(in crate::app) fn terminal_session_with_tabs(
@@ -20,29 +68,51 @@ impl App {
         slots: &[(DocumentId, usize)],
     ) -> Option<TerminalSession> {
         let t = &self.terminal;
-        // 运行配置的标签不恢复；拆分出的终端各记成一个标签。还没建出来的（面板保存时恢复的）
-        // 也算，放进各自要去的那一栏。
+        // 运行配置的标签不恢复；shell 仍按各栏的显示顺序排列，布局另记它们所属的标签。
+        // 还没建出来的（面板收起时恢复的）也算，放进各自要去的那一栏。
         let mut columns: Vec<Vec<SavedShell>> = vec![Vec::new(); t.group_count()];
+        let mut layouts: Vec<Vec<TerminalTabLayout>> = vec![Vec::new(); t.group_count()];
         let mut active = None;
         let focused = t.tab().map(|tab| tab.id);
         for (at, column) in columns.iter_mut().enumerate() {
-            let shells = (t.group_tabs(at).iter().flat_map(|tab| tab.split_order()))
-                .filter(|tab| tab.run.is_none());
-            for tab in shells {
-                if Some(tab.id) == focused {
-                    active = Some((at, column.len()));
+            let selected = if at == t.group_at {
+                t.active
+            } else {
+                t.groups[at].active
+            };
+            for (index, root) in t.group_tabs(at).iter().enumerate() {
+                let shells: Vec<_> = root
+                    .split_order()
+                    .into_iter()
+                    .filter(|tab| tab.run.is_none())
+                    .collect();
+                if shells.is_empty() {
+                    continue;
                 }
-                column.push(SavedShell {
-                    cwd: bytes_path(&tab.cwd),
-                    name: tab.name.clone(),
-                    shell: tab.shell.clone(),
-                    output: tab.output.clone().unwrap_or_default(),
+                layouts[at].push(TerminalTabLayout {
+                    first: column.len(),
+                    shares: shells.iter().map(|tab| tab.share).collect(),
+                    active: shells.iter().position(|tab| tab.id == root.id).unwrap_or(0),
+                    selected: index == selected,
                 });
+                for tab in shells {
+                    if Some(tab.id) == focused {
+                        active = Some((at, column.len()));
+                    }
+                    column.push(SavedShell {
+                        cwd: bytes_path(&tab.cwd),
+                        name: tab.name.clone(),
+                        shell: tab.shell.clone(),
+                        output: tab.output.clone().unwrap_or_default(),
+                    });
+                }
             }
         }
+        let mut pending = vec![None; t.want.len()];
         for (i, cwd) in t.want.iter().enumerate() {
             let at = t.want_groups.get(i).copied().unwrap_or(t.group_at);
             if let Some(column) = columns.get_mut(at) {
+                pending[i] = Some((at, column.len()));
                 column.push(SavedShell {
                     cwd: bytes_path(cwd),
                     name: t.want_names.get(i).cloned().unwrap_or_default(),
@@ -50,6 +120,34 @@ impl App {
                     output: t.want_outputs.get(i).cloned().unwrap_or_default(),
                 });
             }
+        }
+        for layout in &t.want_layout {
+            let Some(Some((at, first))) = pending.get(layout.first) else {
+                continue;
+            };
+            if (0..layout.shares.len())
+                .all(|i| pending.get(layout.first + i) == Some(&Some((*at, first + i))))
+            {
+                layouts[*at].push(TerminalTabLayout {
+                    first: *first,
+                    ..layout.clone()
+                });
+            }
+        }
+        if let Some(wanted) = t
+            .want_active
+            .and_then(|i| pending.get(i))
+            .copied()
+            .flatten()
+        {
+            active = Some(wanted);
+        }
+        let mut offset = 0;
+        let mut layout = Vec::new();
+        for (column, mut tabs) in columns.iter().zip(layouts) {
+            tabs.iter_mut().for_each(|tab| tab.first += offset);
+            layout.extend(tabs);
+            offset += column.len();
         }
         // 只有运行配置的那一栏不记。
         let mut placements = Vec::new();
@@ -98,7 +196,8 @@ impl App {
         let all: Vec<_> = columns.into_iter().flatten().collect();
         let saving = self.terminal_outputs_dir().is_some();
         (!all.is_empty()).then(|| TerminalSession {
-            active: t.want_active.unwrap_or(active),
+            active,
+            layout,
             tabs: all.iter().map(|s| s.cwd.clone()).collect(),
             names: all.iter().map(|s| s.name.clone()).collect(),
             shells: (all.iter())
@@ -202,6 +301,7 @@ impl App {
         t.want = dirs.iter().map(|p| os_bytes(p.as_os_str())).collect();
         t.want_names.clone_from(&session.names);
         t.want_outputs.clone_from(&session.outputs);
+        t.want_layout.clone_from(&session.layout);
         // 远端目录的 shell 是那台主机上的路径，无法在本机检查；建标签时按那台主机上检测到的
         // shell 确认。
         let saved = session.shells.iter().zip(&dirs);

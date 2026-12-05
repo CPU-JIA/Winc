@@ -365,6 +365,16 @@ impl TerminalPanel {
             if self.want_groups.get(i).copied().unwrap_or(self.group_at) != group {
                 continue;
             }
+            // 布局索引指向待建 shell；移除这一栏的布局，并平移其后的条目。
+            self.want_layout.retain_mut(|tab| {
+                if (tab.first..tab.first + tab.shares.len()).contains(&i) {
+                    return false;
+                }
+                if tab.first > i {
+                    tab.first -= 1;
+                }
+                true
+            });
             self.want.remove(i);
             if i < self.want_groups.len() {
                 self.want_groups.remove(i);

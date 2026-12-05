@@ -202,6 +202,67 @@ fn groups_are_kept_in_the_session() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 重开项目后，每栏仍显示原来的标签，拆分的终端保留顺序、比例、名称和前台位置。
+#[test]
+fn reopening_a_project_keeps_terminal_splits_and_selected_tabs() {
+    let (mut app, dir, _log) = grouped("terminal-split-session");
+    move_to_group(&mut app);
+    app.focus_terminal_group(0);
+    let size = app.terminal_size();
+    terminal::insert_pane(&mut app.terminal.tabs, 0, TermTab::new(3, size));
+    let (mut panes, _) = app.terminal.take_group(0);
+    panes[0].name = "build".into();
+    panes[0].share = 0.3;
+    panes[1].name = "test".into();
+    panes[1].share = 0.7;
+    app.terminal.put_group(0, panes, 1);
+    let mut spare = TermTab::new(4, size);
+    spare.name = "spare".into();
+    app.terminal.tabs.push(spare);
+    app.terminal.active = 0;
+    app.focus_terminal_group(1);
+    terminal::insert_pane(&mut app.terminal.tabs, 0, TermTab::new(5, size));
+    let (mut panes, _) = app.terminal.take_group(0);
+    panes[0].name = "server".into();
+    panes[0].share = 0.6;
+    panes[1].name = "logs".into();
+    panes[1].share = 0.4;
+    app.terminal.put_group(0, panes, 0);
+    app.remember_session();
+    let state = winc_config::State::parse(&app.state.to_json());
+    let saved = state.session_for(&dir).unwrap().terminal.clone().unwrap();
+
+    let mut restored = app_with(&dir.join("short.rs"), false);
+    restored.config.terminal_enabled = Some(true);
+    restored.attach_idle_helper();
+    restored.restore_terminal(&saved);
+    restored.relayout();
+    paint(&mut restored);
+    shoot_if_asked(&mut restored, "terminal-split-session");
+    let t = &restored.terminal;
+    assert_eq!(t.group_count(), 2);
+    assert_eq!(t.group_tabs(0).len(), 2);
+    assert_eq!(t.group_tabs(1).len(), 1);
+    let first = &t.group_tabs(0)[0];
+    assert_eq!(first.pane_shares(), [0.3, 0.7]);
+    assert_eq!(first.pane_at(), 1);
+    assert_eq!(
+        first
+            .split_order()
+            .iter()
+            .map(|p| p.label())
+            .collect::<Vec<_>>(),
+        ["build", "test"]
+    );
+    assert_eq!(t.group_tabs(0)[1].label(), "spare");
+    assert_eq!(t.groups[0].active, 0);
+    assert_eq!(t.group_at, 1);
+    assert_eq!(t.tab().unwrap().label(), "server");
+    assert_eq!(t.tab().unwrap().pane_shares(), [0.6, 0.4]);
+    assert_eq!(t.tab().unwrap().split_order()[1].label(), "logs");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// 「终端中的下一个窗格」走过当前标签拆分出的各个终端后进下一栏，到最后一栏后回到第一栏；
 /// 「上一个」反过来，进上一栏时从它最后一个终端开始。
 #[test]

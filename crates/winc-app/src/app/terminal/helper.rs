@@ -324,6 +324,7 @@ impl App {
             t.want_shells = wanted.iter().map(|tab| tab.shell.clone()).collect();
             // 辅助进程意外退出时没来得及保存：重开的终端另起文件名，不写回旧的输出。
             t.want_outputs.clear();
+            t.want_layout.clear();
             t.want_into.clear();
             t.want_editor.clear();
             t.want_groups = if t.groups.is_empty() {
@@ -566,6 +567,8 @@ impl App {
             let editors = std::mem::take(&mut t.want_editor);
             let columns = std::mem::take(&mut t.want_groups);
             let outputs = std::mem::take(&mut t.want_outputs);
+            let layout = std::mem::take(&mut t.want_layout);
+            let mut restored = Vec::new();
             // 等着送的输入给建好以后要看的那个标签：新建的（排在最后），或者重开时原来看的那个。
             let target = t
                 .want_active
@@ -573,6 +576,7 @@ impl App {
             for (i, want) in std::mem::take(&mut t.want).into_iter().enumerate() {
                 t.next_id = t.next_id.wrapping_add(1);
                 let id = t.next_id;
+                restored.push(id);
                 let dir = if want.is_empty() { cwd.clone() } else { want };
                 let chosen = shells.get(i).cloned().flatten();
                 // 远端的目录只接受在那台主机上检测到的 shell：本机的命令（设置里的、恢复现场
@@ -687,6 +691,7 @@ impl App {
                     to_editor.push((id, drop));
                 }
             }
+            t.restore_tab_layout(&layout, &restored);
             if let Some(active) = t.want_active.take() {
                 t.focus_shell(active);
             }

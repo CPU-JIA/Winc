@@ -285,6 +285,8 @@ pub struct TerminalSession {
     pub right: Option<bool>,
     /// 终端各栏，按存储顺序；各栏的 shell 在 `tabs` 中依次接在一起。单个面板栏时为空。
     pub groups: Vec<TerminalGroup>,
+    /// 标签内的拆分比例、前台 shell 及各栏显示的标签；旧现场没有时按独立 shell 恢复。
+    pub layout: Vec<TerminalTabLayout>,
 }
 
 /// 现场里的一个标签：已保存的文件，或未保存文档的备份。
@@ -1337,7 +1339,7 @@ pub use repositories::SessionRepositories;
 use repositories::repositories_json;
 use session::read_session;
 use terminal::terminal_groups_json;
-pub use terminal::{TerminalEditor, TerminalGroup};
+pub use terminal::{TerminalEditor, TerminalGroup, TerminalTabLayout};
 
 #[cfg(test)]
 mod tests;

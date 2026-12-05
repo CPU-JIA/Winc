@@ -41,7 +41,7 @@ use winit::keyboard::{Key, NamedKey};
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
 use cpui_render::{Color, Rect};
-use winc_config::{OptionAsMeta, TerminalGroup, TerminalSession};
+use winc_config::{OptionAsMeta, TerminalGroup, TerminalSession, TerminalTabLayout};
 use winc_i18n::t;
 use winc_pty::client::{Client, Poll};
 use winc_pty::input::{self, Key as TermKey, Mods};
@@ -229,6 +229,8 @@ pub(crate) struct TerminalPanel {
     /// `want` 里各标签上次保存最近输出的文件名（恢复现场时），和 `want` 一一对应：建标签时先
     /// 写回其中的输出，沿用文件名；空的或数量不足的部分新起一个。
     want_outputs: Vec<String>,
+    /// 恢复现场时待建 shell 的标签布局，索引对应 `want`，建好后按它重新组合。
+    want_layout: Vec<TerminalTabLayout>,
     /// 本机可选的 shell（[`shells`]），检测完成前为空。
     pub shells: Vec<shells::ShellChoice>,
     /// 是否已经开始检测本机的 shell。
@@ -602,6 +604,7 @@ impl App {
         t.want_names.clear();
         t.want_shells.clear();
         t.want_outputs.clear();
+        t.want_layout.clear();
         t.want_into.clear();
         t.want_editor.clear();
         t.want_active = None;

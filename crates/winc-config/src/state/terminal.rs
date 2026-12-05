@@ -4,6 +4,111 @@ use std::collections::BTreeMap;
 
 use crate::json::Json;
 
+/// 现场里的一个终端标签：连续的 shell、拆分比例，以及各层的选择位置。
+#[derive(Debug, Clone, PartialEq)]
+pub struct TerminalTabLayout {
+    /// 第一个 shell 在 `TerminalSession::tabs` 中的位置。
+    pub first: usize,
+    /// 标签内各个 shell 的份额，按显示顺序排列；只有一个时没有拆分。
+    pub shares: Vec<f32>,
+    /// 标签内前台 shell 在 `shares` 中的位置。
+    pub active: usize,
+    /// 是否为所在栏正在显示的标签。
+    pub selected: bool,
+}
+
+/// 读出标签布局。缺少或损坏的布局不影响旧的 shell、目录和名字恢复。
+pub(super) fn read_terminal_layout(
+    t: &BTreeMap<String, Json>,
+    tabs: usize,
+    groups: &[TerminalGroup],
+) -> Vec<TerminalTabLayout> {
+    let Some(items) = t.get("layout").and_then(Json::as_array) else {
+        return Vec::new();
+    };
+    let index = |value: &Json| {
+        value
+            .as_number()
+            .filter(|n| n.is_finite() && *n >= 0.0 && n.fract() == 0.0 && *n < tabs as f64)
+            .map(|n| n as usize)
+    };
+    let mut end = 0;
+    let mut layout = Vec::new();
+    for item in items {
+        let read = || {
+            let first = index(item.get("first")?)?;
+            let shares: Option<Vec<f32>> = item
+                .get("shares")?
+                .as_array()?
+                .iter()
+                .map(|v| {
+                    let share = v.as_number()? as f32;
+                    (share.is_finite() && share > 0.0).then_some(share)
+                })
+                .collect();
+            let shares = shares?;
+            let next = first.checked_add(shares.len())?;
+            let active = index(item.get("active")?)?;
+            if first < end
+                || next > tabs
+                || active >= shares.len()
+                || !shares.iter().sum::<f32>().is_finite()
+            {
+                return None;
+            }
+            let mut boundary = 0;
+            for group in groups {
+                boundary += group.tabs;
+                if first < boundary && next > boundary {
+                    return None;
+                }
+            }
+            Some(TerminalTabLayout {
+                first,
+                shares,
+                active,
+                selected: item
+                    .get("selected")
+                    .and_then(Json::as_bool)
+                    .unwrap_or(false),
+            })
+        };
+        let Some(tab) = read() else {
+            return Vec::new();
+        };
+        end = tab.first + tab.shares.len();
+        layout.push(tab);
+    }
+    layout
+}
+
+/// 写出各标签的拆分比例和选择位置；旧现场没有此项时仍按独立 shell 恢复。
+pub(super) fn terminal_layout_json(layout: &[TerminalTabLayout]) -> Option<Json> {
+    (!layout.is_empty()).then(|| {
+        Json::Array(
+            layout
+                .iter()
+                .map(|tab| {
+                    Json::object(vec![
+                        ("first", Json::Number(tab.first as f64)),
+                        (
+                            "shares",
+                            Json::Array(
+                                tab.shares
+                                    .iter()
+                                    .map(|n| Json::Number(f64::from(*n)))
+                                    .collect(),
+                            ),
+                        ),
+                        ("active", Json::Number(tab.active as f64)),
+                        ("selected", Json::Bool(tab.selected)),
+                    ])
+                })
+                .collect(),
+        )
+    })
+}
+
 /// 现场里终端的一栏；编辑器中的一个终端标签也占一栏。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TerminalGroup {

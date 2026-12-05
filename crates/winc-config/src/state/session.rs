@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use super::chosen::{chosen_json, read_chosen};
 use super::places::read_views;
 use super::repositories::read_repositories;
-use super::terminal::read_terminal_groups;
+use super::terminal::{read_terminal_groups, read_terminal_layout, terminal_layout_json};
 use super::{
     Json, Session, Tab, TerminalSession, panes_json, read_panes, repositories_json,
     terminal_groups_json, window_frame, window_json,
@@ -88,6 +88,9 @@ pub(super) fn session_json(session: &Session) -> Json {
         }
         if let Some(groups) = terminal_groups_json(&t.groups) {
             fields.push(("groups", groups));
+        }
+        if let Some(layout) = terminal_layout_json(&t.layout) {
+            fields.push(("layout", layout));
         }
         items.push(("terminal", Json::object(fields)));
     }
@@ -259,6 +262,7 @@ pub(super) fn read_session(
             outputs.map(str::to_owned).collect()
         });
         let groups = read_terminal_groups(t, tabs.len());
+        let layout = read_terminal_layout(t, tabs.len(), &groups);
         (!tabs.is_empty()).then(|| TerminalSession {
             active: number("active").map_or(0, |n| (n as usize).min(tabs.len() - 1)),
             tabs,
@@ -276,6 +280,7 @@ pub(super) fn read_session(
                 .unwrap_or(false),
             right: t.get("right").and_then(Json::as_bool),
             groups,
+            layout,
         })
     });
     let folders = (s

@@ -115,6 +115,7 @@ fn sample() -> State {
                     other_open: true,
                     other_maximized: false,
                     right: Some(true),
+                    layout: Vec::new(),
                     groups: vec![
                         TerminalGroup {
                             other_dock: false,
@@ -305,6 +306,70 @@ fn a_single_editor_terminal_round_trips_with_a_closed_panel() {
     let session = restored.session_for(Path::new("/terminal-only")).unwrap();
     assert!(session.tabs.is_empty());
     assert!(!session.terminal.as_ref().unwrap().open);
+}
+
+#[test]
+fn terminal_tab_layout_round_trips_and_bad_layout_keeps_the_shells() {
+    let parse = |layout: &str| {
+        let text = format!(
+            r#"{{"session":{{"folder":"/p","terminal":{{
+                "tabs":["/p","/p/src","/p/logs"],"names":["build","test","logs"],
+                "groups":[{{"tabs":2,"share":1}},{{"tabs":1,"share":1}}],
+                "layout":{layout}
+            }}}}}}"#
+        );
+        let state = State::parse(&text);
+        assert_eq!(State::parse(&state.to_json()), state);
+        state
+            .session_for(Path::new("/p"))
+            .unwrap()
+            .terminal
+            .clone()
+            .unwrap()
+    };
+    let valid = parse(
+        r#"[{"first":0,"shares":[0.3,0.7],"active":1,"selected":true},
+        {"first":2,"shares":[1],"active":0,"selected":true}]"#,
+    );
+    assert_eq!(
+        valid.layout,
+        vec![
+            TerminalTabLayout {
+                first: 0,
+                shares: vec![0.3, 0.7],
+                active: 1,
+                selected: true
+            },
+            TerminalTabLayout {
+                first: 2,
+                shares: vec![1.0],
+                active: 0,
+                selected: true
+            },
+        ]
+    );
+    for bad in [
+        "null",
+        r#"[{"first":0,"shares":[],"active":0}]"#,
+        r#"[{"first":-1,"shares":[1],"active":0}]"#,
+        r#"[{"first":0.5,"shares":[1],"active":0}]"#,
+        r#"[{"first":1e100,"shares":[1],"active":0}]"#,
+        r#"[{"first":0,"shares":[1,0],"active":0}]"#,
+        r#"[{"first":0,"shares":[1,-1],"active":0}]"#,
+        r#"[{"first":0,"shares":[1e100],"active":0}]"#,
+        r#"[{"first":0,"shares":[3e38,3e38],"active":0}]"#,
+        r#"[{"first":0,"shares":[1],"active":1}]"#,
+        r#"[{"first":0,"shares":[1],"active":0.5}]"#,
+        r#"[{"first":0,"shares":[1,1],"active":0},{"first":1,"shares":[1],"active":0}]"#,
+        r#"[{"first":1,"shares":[1,1],"active":0}]"#,
+        r#"[{"first":2,"shares":[1,1],"active":0}]"#,
+    ] {
+        let restored = parse(bad);
+        assert!(restored.layout.is_empty(), "{bad}");
+        assert_eq!(restored.tabs, valid.tabs);
+        assert_eq!(restored.names, valid.names);
+        assert_eq!(restored.groups, valid.groups);
+    }
 }
 
 #[test]
