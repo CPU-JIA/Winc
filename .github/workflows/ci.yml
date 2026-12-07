@@ -19,10 +19,14 @@ jobs:
           persist-credentials: false
           ref: 5c0983004370b8476da4daa2e917899f1a8d0c31
       - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: . -> target
       - name: Build and compare the Dock action on macOS
         run: |
           set -euo pipefail
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/1239-cargo"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
           evidence="$RUNNER_TEMP/1239-evidence"
           project="$RUNNER_TEMP/1239-fixture"
           mkdir -p "$evidence" "$project"
@@ -68,10 +72,11 @@ jobs:
                 if exists menu 1 of dockItem then exit repeat
                 delay 0.25
               end repeat
+              log "Dock menu items: " & (name of every menu item of menu 1 of dockItem as text)
               click (first menu item of menu 1 of dockItem whose name is "New Window")
             end tell
             repeat 40 times
-              if count of windows of wincProcess is at least 2 then exit repeat
+              if (count of windows of wincProcess) >= 2 then exit repeat
               delay 0.25
             end repeat
             delay 1
@@ -82,7 +87,7 @@ jobs:
               set frontWindow to value of attribute "AXFocusedWindow" of wincProcess
               if frontWindow is not missing value then set frontTitle to name of frontWindow
             end if
-            set newWindowFocused to (appActive and frontTitle is not "" and frontTitle is not initialTitle)
+            set newWindowFocused to (appActive and (frontTitle is not equal to "") and (frontTitle is not equal to initialTitle))
             log "Finder was frontmost before the Dock action. Existing Winc window: " & initialTitle
             log "After the Dock action, Winc windows: " & windowCount & ". Focused Winc window: " & frontTitle
             return (windowCount as text) & " " & (appActive as text) & " " & (newWindowFocused as text)
@@ -102,6 +107,7 @@ jobs:
             osascript -e 'tell application id "invalid.winc.dockprobe" to quit'
             sleep 2
           }
+          osacompile -o "$RUNNER_TEMP/dock-probe.scpt" "$RUNNER_TEMP/dock-probe.applescript"
           check_revision before 697b3ba4e71f830c518c6c13d0e17117583e539b
           check_revision after 5c0983004370b8476da4daa2e917899f1a8d0c31
           test "$(cat "$evidence/before-state.txt")" = "2 false false"
