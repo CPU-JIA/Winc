@@ -134,6 +134,39 @@ fn terminal_editor_move_keeps_output_scrollback_and_split_layout() {
 }
 
 #[test]
+fn reopening_a_project_restores_only_one_editor_terminal_tab() {
+    let (mut previous, dir, _) = terminal_app("terminal-editor-project-restore");
+    let root = previous.editor.root().unwrap().to_path_buf();
+    previous.move_terminal_to_editor();
+    previous.remember_session();
+    let session = previous.state.session_for(&root).unwrap();
+    assert_eq!(session.terminal.as_ref().unwrap().tabs.len(), 1);
+
+    // 新窗口建立时，打开目录的后台任务已开始，但还未处理 TabsPrepared。
+    let mut next = blank_app(false);
+    next.config.terminal_enabled = Some(true);
+    next.state = previous.state.clone();
+    next.editor.open_folder(&root).unwrap();
+    next.disk.restoring = Some(root.clone());
+    next.restore_terminal_for_window();
+    let prepared = crate::app::prepare_restore(Some(&root), Some(session), None);
+    *next.disk.prepared.lock().unwrap() = vec![(root, Some(session.clone()), prepared)];
+    next.poll_prepared_tabs();
+
+    let markers: Vec<_> = next
+        .editor
+        .tabs()
+        .iter()
+        .filter(|doc| doc.terminal)
+        .map(|doc| doc.id)
+        .collect();
+    assert_eq!(markers, [next.terminal.editor_document().unwrap()]);
+    assert_eq!(next.editor.tab_count(), 2);
+    assert!(!next.terminal.primary.open);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn terminal_editor_drag_reorders_splits_and_returns_to_the_dock() {
     let (mut app, dir, file) = terminal_app("terminal-editor-drag");
     let panel_tab = app
