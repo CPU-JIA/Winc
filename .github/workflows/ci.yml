@@ -8,18 +8,107 @@ permissions:
 jobs:
   desktop:
     runs-on: macos-26
-    timeout-minutes: 4
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: 0
     steps:
-      - name: Check access to the macOS Dock
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: 5c0983004370b8476da4daa2e917899f1a8d0c31
+      - run: rustup toolchain install
+      - name: Build and compare the Dock action on macOS
         run: |
-          sw_vers
-          stat -f '%Su' /dev/console
-          osascript <<'APPLESCRIPT'
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/1239-cargo"
+          evidence="$RUNNER_TEMP/1239-evidence"
+          project="$RUNNER_TEMP/1239-fixture"
+          mkdir -p "$evidence" "$project"
+          printf 'Existing Winc window\n' > "$project/existing.txt"
+          sw_vers | tee "$evidence/platform.txt"
+          app="$RUNNER_TEMP/WincDockProbe.app"
+          mkdir -p "$app/Contents/MacOS"
+          cat > "$app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>winc</string>
+            <key>CFBundleIdentifier</key><string>invalid.winc.dockprobe</string>
+            <key>CFBundleName</key><string>WincDockProbe</string>
+            <key>CFBundleDisplayName</key><string>WincDockProbe</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>1</string>
+          </dict></plist>
+          PLIST
+          cat > "$RUNNER_TEMP/dock-probe.applescript" <<'APPLESCRIPT'
           tell application "System Events"
-            if not UI elements enabled then error "Accessibility access is unavailable"
-            tell process "Dock"
-              return name of every UI element of list 1
+            repeat 40 times
+              if exists (first application process whose bundle identifier is "invalid.winc.dockprobe") then
+                set wincProcess to first application process whose bundle identifier is "invalid.winc.dockprobe"
+                if count of windows of wincProcess is 1 then exit repeat
+              end if
+              delay 0.5
+            end repeat
+            if count of windows of wincProcess is not 1 then error "Expected one existing Winc window"
+            set initialTitle to name of window 1 of wincProcess
+          end tell
+          tell application "Finder" to activate
+          tell application "System Events"
+            repeat 20 times
+              if frontmost of process "Finder" then exit repeat
+              delay 0.25
+            end repeat
+            if not frontmost of process "Finder" then error "Finder did not become the frontmost app"
+            tell application process "Dock"
+              set dockItem to first UI element of list 1 whose name is "WincDockProbe"
+              perform action "AXShowMenu" of dockItem
+              repeat 12 times
+                if exists menu 1 of dockItem then exit repeat
+                delay 0.25
+              end repeat
+              click (first menu item of menu 1 of dockItem whose name is "New Window")
             end tell
+            repeat 40 times
+              if count of windows of wincProcess is at least 2 then exit repeat
+              delay 0.25
+            end repeat
+            delay 1
+            set windowCount to count of windows of wincProcess
+            set appActive to frontmost of wincProcess
+            set frontTitle to ""
+            if appActive then
+              set frontWindow to value of attribute "AXFocusedWindow" of wincProcess
+              if frontWindow is not missing value then set frontTitle to name of frontWindow
+            end if
+            set newWindowFocused to (appActive and frontTitle is not "" and frontTitle is not initialTitle)
+            log "Finder was frontmost before the Dock action. Existing Winc window: " & initialTitle
+            log "After the Dock action, Winc windows: " & windowCount & ". Focused Winc window: " & frontTitle
+            return (windowCount as text) & " " & (appActive as text) & " " & (newWindowFocused as text)
           end tell
           APPLESCRIPT
-          screencapture -x "$RUNNER_TEMP/dock-desktop.png"
+          check_revision() {
+            label=$1
+            rev=$2
+            git -c advice.detachedHead=false checkout --detach "$rev"
+            cargo build --locked -p winc
+            cp "$CARGO_TARGET_DIR/debug/winc" "$app/Contents/MacOS/winc"
+            codesign --force --sign - "$app"
+            open "$project"
+            open -n "$app" --args --new-instance "$project/existing.txt"
+            osascript "$RUNNER_TEMP/dock-probe.applescript" 2> >(tee "$evidence/$label.log" >&2) | tee "$evidence/$label-state.txt"
+            screencapture -x "$evidence/$label.png"
+            osascript -e 'tell application id "invalid.winc.dockprobe" to quit'
+            sleep 2
+          }
+          check_revision before 697b3ba4e71f830c518c6c13d0e17117583e539b
+          check_revision after 5c0983004370b8476da4daa2e917899f1a8d0c31
+          test "$(cat "$evidence/before-state.txt")" = "2 false false"
+          test "$(cat "$evidence/after-state.txt")" = "2 true true"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-dock-before-after
+          path: ${{ runner.temp }}/1239-evidence/
+          if-no-files-found: warn
