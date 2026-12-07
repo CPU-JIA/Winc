@@ -258,7 +258,12 @@ impl SettingsPage {
             SettingsPage::Files => vec![
                 group(
                     t!("settings-group-tabs"),
-                    vec![S::PreviewOnClick, S::CloseTabOnDoubleClick, S::FullTabNames],
+                    vec![
+                        S::PreviewOnClick,
+                        S::CloseTabOnDoubleClick,
+                        S::NewFileOnDoubleClick,
+                        S::FullTabNames,
+                    ],
                 ),
                 group(t!("settings-group-opening"), vec![S::DropFolder]),
                 group(
@@ -286,6 +291,7 @@ impl SettingsPage {
                         S::TextWidth,
                         S::SplitPreviewPosition,
                         S::MarkdownLineNumbers,
+                        S::MarkdownStrictBreaks,
                         S::MarkdownOutline,
                         S::MarkdownDrag,
                         S::RemoteImages,
@@ -429,7 +435,13 @@ impl SettingsPage {
                 vec![
                     group(
                         t!("settings-group-on-save"),
-                        vec![S::FormatOnSave, S::FixOnSave, S::SkipOnSave],
+                        vec![
+                            S::TrimTrailingWhitespace,
+                            S::InsertFinalNewline,
+                            S::FormatOnSave,
+                            S::FixOnSave,
+                            S::SkipOnSave,
+                        ],
                     ),
                     // 没有列出的语言时只有「添加语言…」，直接跟在组标题下面。
                     group(
@@ -527,7 +539,9 @@ impl Setting {
             S::UnsavedChanges => SettingsPage::Editor,
             S::WholeLines | S::CursorStyle | S::SmoothCaret => SettingsPage::Editor,
             S::CursorBlinking | S::DragAndDrop | S::AutoPair(_) => SettingsPage::Editor,
-            S::FullTabNames | S::CloseTabOnDoubleClick => SettingsPage::Files,
+            S::FullTabNames | S::CloseTabOnDoubleClick | S::NewFileOnDoubleClick => {
+                SettingsPage::Files
+            }
             S::DefaultLanguage | S::DetectLanguageOnPaste | S::VimMode | S::VimClipboard => {
                 SettingsPage::Editor
             }
@@ -546,6 +560,7 @@ impl Setting {
             | S::MarkdownSize
             | S::TextWidth
             | S::MarkdownLineNumbers
+            | S::MarkdownStrictBreaks
             | S::MarkdownOutline
             | S::MarkdownDrag => SettingsPage::Markdown,
             S::RemoteImages | S::MarkdownShortcuts | S::MarkdownFocus | S::MarkdownTypewriter => {
@@ -556,6 +571,7 @@ impl Setting {
             | S::LatexFocus
             | S::SplitPreviewPosition => SettingsPage::Markdown,
             S::MarkdownImageFolder | S::MarkdownImageName => SettingsPage::Markdown,
+            S::TrimTrailingWhitespace | S::InsertFinalNewline => SettingsPage::Format,
             S::FormatOnSave | S::FixOnSave | S::SkipOnSave | S::FormatCommand(_) => {
                 SettingsPage::Format
             }

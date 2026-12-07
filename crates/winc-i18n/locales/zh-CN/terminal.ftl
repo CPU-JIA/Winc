@@ -4,10 +4,6 @@ terminal-dock-bottom = 停靠到底部
 terminal-dock-right = 停靠到右侧
 terminal-maximize-panel = 最大化面板
 terminal-restore-panel = 还原面板
-terminal-hide-panel = 隐藏终端面板
-terminal-show-panel = 显示终端面板
-terminal-hide-other-panel = 隐藏另一侧的终端面板
-terminal-show-other-panel = 显示另一侧的终端面板
 terminal-move-to-editor = 将终端移到编辑区
 terminal-move-to-panel = 将终端移到面板
 terminal-tab-default-name = 终端
@@ -51,6 +47,11 @@ terminal-port-forwarded = { $host } 的端口 { $remote } 已转发到本机的 
 terminal-port-forward-failed = 无法转发 { $host } 的端口 { $remote }：{ $error }
 terminal-port-not-listening = { $host } 的端口 { $remote } 上没有程序在监听
 terminal-notification = { $title }：{ $body }
+terminal-status-permission = 需要批准
+terminal-status-question = 需要回答
+terminal-status-auth = 需要登录
+terminal-status-blocked = 需要处理
+terminal-status-error = 出错了
 
 ## 查找
 

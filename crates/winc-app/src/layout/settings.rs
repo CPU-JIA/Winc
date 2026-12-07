@@ -153,6 +153,8 @@ pub enum Setting {
     FullTabNames,
     /// 双击编辑器的标签时关闭该标签（`editor.closeTabOnDoubleClick`）。
     CloseTabOnDoubleClick,
+    /// 双击标签栏的空白处新建未命名文件（`editor.newFileOnDoubleClick`）。
+    NewFileOnDoubleClick,
     /// 记住窗口大小和位置。
     RestoreWindow,
     /// 播放界面的过渡动画。
@@ -189,6 +191,8 @@ pub enum Setting {
     MarkdownSize,
     /// Markdown 预览显示行号（`markdown.lineNumbers`）。
     MarkdownLineNumbers,
+    /// Markdown 预览中段落里的单个换行按空格连接（`markdown.strictLineBreaks`）。
+    MarkdownStrictBreaks,
     /// Markdown 预览左侧显示标题目录（`markdown.outline`）。
     MarkdownOutline,
     /// Markdown 预览显示块把手：拖动排序、在上下插入新块（`markdown.drag`）。
@@ -239,6 +243,10 @@ pub enum Setting {
     Zoom,
     /// 用系统的标题栏和边框，而不是由应用在顶栏中绘制窗口按钮（macOS 以外的平台）。
     SystemTitleBar,
+    /// 保存时删除行尾空白（`files.trimTrailingWhitespace`）。
+    TrimTrailingWhitespace,
+    /// 保存时在文件末尾补换行（`files.insertFinalNewline`）。
+    InsertFinalNewline,
     /// 保存时格式化。
     FormatOnSave,
     /// 保存时修复问题。
@@ -474,6 +482,7 @@ impl Setting {
             S::StatusBar => "editor.statusBar",
             S::FullTabNames => "editor.fullTabNames",
             S::CloseTabOnDoubleClick => "editor.closeTabOnDoubleClick",
+            S::NewFileOnDoubleClick => "editor.newFileOnDoubleClick",
             S::RestoreWindow => "editor.restoreWindow",
             S::SmoothScrolling => "editor.smoothScrolling",
             S::DropFolder => "editor.dropFolder",
@@ -503,6 +512,7 @@ impl Setting {
             S::MarkdownFont => "markdown.font",
             S::MarkdownSize => "markdown.size",
             S::MarkdownLineNumbers => "markdown.lineNumbers",
+            S::MarkdownStrictBreaks => "markdown.strictLineBreaks",
             S::MarkdownOutline => "markdown.outline",
             S::MarkdownDrag => "markdown.drag",
             S::MarkdownShortcuts => "markdown.shortcuts",
@@ -515,6 +525,8 @@ impl Setting {
             S::LatexFocus => "latex.focusMode",
             S::CheckUpdates => "update.autoCheck",
             S::Proxy => "network.proxy",
+            S::TrimTrailingWhitespace => "files.trimTrailingWhitespace",
+            S::InsertFinalNewline => "files.insertFinalNewline",
             S::FormatOnSave => "format.onSave",
             S::LspAutoStart => "lsp.autoStart",
             S::LspInlayHints => "lsp.inlayHints",
@@ -645,6 +657,7 @@ impl Setting {
             Setting::StatusBar => t!("settings-status-bar"),
             Setting::FullTabNames => t!("settings-full-tab-names"),
             Setting::CloseTabOnDoubleClick => t!("settings-close-tab-on-double-click"),
+            Setting::NewFileOnDoubleClick => t!("settings-new-file-on-double-click"),
             Setting::RestoreWindow => t!("settings-restore-window"),
             Setting::Animations => t!("settings-animations"),
             Setting::SmoothScrolling => t!("settings-smooth-scrolling"),
@@ -665,6 +678,7 @@ impl Setting {
             Setting::MarkdownFont => t!("settings-markdown-font"),
             Setting::MarkdownSize => t!("settings-markdown-size"),
             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
+            Setting::MarkdownStrictBreaks => t!("settings-markdown-strict-breaks"),
             Setting::MarkdownOutline => t!("settings-markdown-outline"),
             Setting::MarkdownDrag => t!("settings-markdown-drag"),
             Setting::MarkdownShortcuts => t!("settings-markdown-shortcuts"),
@@ -682,6 +696,8 @@ impl Setting {
             Setting::License => t!("settings-license"),
             Setting::Updates => t!("settings-updates"),
             Setting::ReleaseNotes => t!("settings-release-notes"),
+            Setting::TrimTrailingWhitespace => t!("settings-trim-trailing-whitespace"),
+            Setting::InsertFinalNewline => t!("settings-insert-final-newline"),
             Setting::FormatOnSave => t!("settings-format-on-save"),
             Setting::FixOnSave => t!("settings-fix-on-save"),
             Setting::SkipOnSave => t!("settings-skip-on-save"),
@@ -828,6 +844,7 @@ impl Setting {
             Setting::StatusBar => Some(t!("settings-status-bar-desc")),
             Setting::FullTabNames => Some(t!("settings-full-tab-names-desc")),
             Setting::CloseTabOnDoubleClick => Some(t!("settings-close-tab-on-double-click-desc")),
+            Setting::NewFileOnDoubleClick => Some(t!("settings-new-file-on-double-click-desc")),
             Setting::RestoreWindow => Some(t!("settings-restore-window-desc")),
             Setting::Animations => Some(t!("settings-animations-desc")),
             Setting::SmoothScrolling => Some(t!("settings-smooth-scrolling-desc")),
@@ -841,6 +858,7 @@ impl Setting {
             Setting::TextWidth => Some(t!("settings-text-width-desc")),
             Setting::SplitPreviewPosition => Some(t!("settings-split-preview-position-desc")),
             Setting::MarkdownLineNumbers => Some(t!("settings-markdown-line-numbers-desc")),
+            Setting::MarkdownStrictBreaks => Some(t!("settings-markdown-strict-breaks-desc")),
             Setting::MarkdownOutline => Some(t!("settings-markdown-outline-desc")),
             Setting::MarkdownDrag => Some(t!("settings-markdown-drag-desc")),
             Setting::MarkdownShortcuts => Some(t!("settings-markdown-shortcuts-desc")),
@@ -856,6 +874,8 @@ impl Setting {
             Setting::Updates => Some(t!("settings-updates-off")),
             Setting::Keymap => Some(t!("settings-keys-keymap-description")),
             Setting::KeyMatches => Some(t!("settings-key-matches-desc")),
+            Setting::TrimTrailingWhitespace => Some(t!("settings-trim-trailing-whitespace-desc")),
+            Setting::InsertFinalNewline => Some(t!("settings-insert-final-newline-desc")),
             Setting::FormatOnSave => Some(t!("settings-format-on-save-desc")),
             Setting::FixOnSave => Some(t!("settings-fix-on-save-desc")),
             Setting::SkipOnSave => Some(t!("settings-skip-on-save-desc")),

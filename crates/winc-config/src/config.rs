@@ -138,9 +138,9 @@ pub struct Config {
     pub cursor_blinking: Option<bool>,
     /// 显示大纲（当前文件的函数、类型、标题），默认为是。
     pub outline: Option<bool>,
-    /// 大纲放在编辑区右侧单独的一栏，而不是侧栏文件视图的底部，默认为否。配置中写作
-    /// `editor.outlinePosition`，取值为 `sidebar` 或 `right`。
-    pub outline_right: Option<bool>,
+    /// 大纲的位置：侧栏文件树的下方（默认），或编辑区下方、右侧的辅助栏中的一个标签。配置中
+    /// 写作 `editor.outlinePosition`，取值为 `sidebar`、`bottom` 或 `right`。
+    pub outline_position: Option<OutlinePosition>,
     /// 何时显示空格和制表符，默认为选中时。
     pub render_whitespace: Option<RenderWhitespace>,
     /// 在行尾标出该行的换行符（LF、CRLF 或 CR），默认为否。
@@ -171,6 +171,9 @@ pub struct Config {
     pub full_tab_names: Option<bool>,
     /// 双击编辑器的标签时关闭该标签，不再用于保留预览标签，默认为否。
     pub close_tab_on_double_click: Option<bool>,
+    /// 双击标签栏的空白处时新建未命名文件，默认为否；为否时与标题栏的其余空白处一样，按系统
+    /// 设置缩放或最小化窗口。
+    pub new_file_on_double_click: Option<bool>,
     /// 新窗口沿用上次关闭时的大小和位置，默认为是。
     pub restore_window: Option<bool>,
     /// 配色：`auto` 跟随系统，`dark` 或 `light` 强制指定。
@@ -197,6 +200,9 @@ pub struct Config {
     /// Markdown 预览是否显示行号，默认为是：可编辑的预览在左侧写原文行号，其余预览在代码块中
     /// 写从 1 起的行号。
     pub markdown_line_numbers: Option<bool>,
+    /// Markdown 预览中段落、列表项里的单个换行是否按空格连接（严格换行），默认为否：保留原文的
+    /// 换行。为是时行尾两个空格或反斜杠才换行。
+    pub markdown_strict_breaks: Option<bool>,
     /// Markdown 预览左侧是否显示标题目录（每个标题一条横线，鼠标停留时展开为标题列表），默认
     /// 为是。
     pub markdown_outline: Option<bool>,
@@ -362,6 +368,9 @@ pub struct Config {
     /// 是否定时在后台获取远程仓库的更新，默认为否：获取会连接远程，需要认证的远程可能每次都
     /// 要求操作。
     pub git_auto_fetch: Option<bool>,
+    /// 自建平台的域名（小写）→ 平台（`github`、`gitlab`、`bitbucket`、`gitea`），决定提交、分支的
+    /// 网页链接怎么写；没写的域名按名字判断。
+    pub git_forges: BTreeMap<String, String>,
     /// 提交视图是否使用暂存区视图（按暂存区分组，提交暂存区的内容），默认为否，用勾选决定提交的
     /// 内容。
     pub git_staging_area: Option<bool>,
@@ -408,6 +417,12 @@ pub struct Config {
     /// 的写法；为 `None` 时使用默认的名单（`winc_search::DEFAULT_EXCLUDE`）。项目配置中的规则
     /// 追加在用户配置之后。
     pub files_exclude: Option<Vec<String>>,
+    /// 保存时是否删除行尾空白（`files.trimTrailingWhitespace`），默认为否；Markdown 文件不删，
+    /// `.editorconfig` 写了的以它为准。
+    pub files_trim_trailing_whitespace: Option<bool>,
+    /// 保存时是否在文件末尾补一个换行（`files.insertFinalNewline`），默认为否；`.editorconfig`
+    /// 写了的以它为准。
+    pub files_insert_final_newline: Option<bool>,
     /// 保存时先格式化，默认为否。
     pub format_on_save: Option<bool>,
     /// 保存时不格式化的语言（语言的 id）；手动格式化（`⇧⌥F`）仍然生效。
@@ -561,6 +576,33 @@ pub enum FolderDrop {
 impl FolderDrop {
     /// 全部取值，按设置菜单中的顺序排列。
     pub const ALL: [Self; 3] = [Self::Ask, Self::Add, Self::Open];
+}
+
+/// 大纲的位置（`editor.outlinePosition`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OutlinePosition {
+    /// 侧栏文件树的下方。
+    #[default]
+    Sidebar,
+    /// 编辑区下方的辅助栏中的一个标签。
+    Bottom,
+    /// 编辑区右侧的辅助栏中的一个标签。早先的版本中这个取值是编辑区右侧单独的一栏，现在由
+    /// 右侧的辅助栏代替。
+    Right,
+}
+
+impl OutlinePosition {
+    /// 全部取值，按设置菜单中的顺序排列。
+    pub const ALL: [Self; 3] = [Self::Sidebar, Self::Bottom, Self::Right];
+
+    /// 配置中的写法。
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Sidebar => "sidebar",
+            Self::Bottom => "bottom",
+            Self::Right => "right",
+        }
+    }
 }
 
 /// 文件树的排序方式。

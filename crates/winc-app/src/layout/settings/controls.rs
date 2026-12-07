@@ -96,11 +96,13 @@ impl Setting {
             | Setting::StatusBar
             | Setting::FullTabNames
             | Setting::CloseTabOnDoubleClick
+            | Setting::NewFileOnDoubleClick
             | Setting::RestoreWindow
             | Setting::Animations
             | Setting::SmoothScrolling
             | Setting::RemoteImages
             | Setting::MarkdownLineNumbers
+            | Setting::MarkdownStrictBreaks
             | Setting::MarkdownOutline
             | Setting::MarkdownDrag
             | Setting::MarkdownShortcuts
@@ -110,6 +112,8 @@ impl Setting {
             | Setting::MarkdownSelectionToolbar
             | Setting::CheckUpdates
             | Setting::AiVerifyCertificate
+            | Setting::TrimTrailingWhitespace
+            | Setting::InsertFinalNewline
             | Setting::FormatOnSave
             | Setting::FixOnSave
             | Setting::LspAutoStart

@@ -423,7 +423,7 @@ fn tab_context_save_writes_the_clicked_file_without_switching_tabs() {
         std::fs::read_to_string(&path).unwrap(),
         "// external replacement\n"
     );
-    app.answer_overwrite(target, OverwriteChoice::Overwrite);
+    app.answer_overwrite(target, OverwriteChoice::Overwrite(false));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), expected);
     assert_eq!(app.editor.active().unwrap().id, active);
     assert!(app.editor.document(active).unwrap().is_dirty());
