@@ -76,16 +76,25 @@ pub const MATCHER_DIRS: usize = 1024;
 /// 快速打开和搜索视其为另一个根目录。只列出不被忽略的目录，不进入被忽略的目录，也不读文件；
 /// 嵌套版本库之中再嵌套的一并找出。`cancel` 置位时提前返回，结果不全。
 pub fn nested_repositories(dir: &Path, cancel: &AtomicBool) -> Vec<PathBuf> {
+    nested_repositories_within(dir, usize::MAX, cancel)
+}
+
+/// 找到仍可收录其直接子文件的嵌套版本库，最多收录距 `dir` `layers` 层的文件。
+fn nested_repositories_within(dir: &Path, layers: usize, cancel: &AtomicBool) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let mut roots = vec![dir.to_path_buf()];
-    while let Some(root) = roots.pop() {
+    let mut roots = vec![(dir.to_path_buf(), layers)];
+    while let Some((root, layers)) = roots.pop() {
         let fresh = || walker(&root).build_matchers().into_iter().next();
         let (mut matcher, mut listed) = (fresh(), 0usize);
-        let mut frontier = vec![String::new()];
-        while let Some(rel) = frontier.pop() {
+        let mut frontier = vec![(String::new(), layers)];
+        while let Some((rel, remaining)) = frontier.pop() {
             if cancel.load(Relaxed) {
                 return found;
             }
+            if remaining < 2 {
+                continue;
+            }
+            let remaining = remaining - 1;
             listed += 1;
             if listed.is_multiple_of(MATCHER_DIRS) {
                 matcher = fresh();
@@ -110,10 +119,13 @@ pub fn nested_repositories(dir: &Path, cancel: &AtomicBool) -> Vec<PathBuf> {
                 let ignored =
                     (matcher.as_mut()).is_some_and(|m| m.matched(&child, true).is_ignore());
                 if !ignored {
-                    frontier.push(child);
-                } else if is_repository(&root.join(&child)) {
-                    found.push(root.join(&child));
-                    roots.push(root.join(&child));
+                    frontier.push((child, remaining));
+                } else {
+                    let path = root.join(&child);
+                    if is_repository(&path) {
+                        found.push(path.clone());
+                        roots.push((path, remaining));
+                    }
                 }
             }
         }
@@ -154,8 +166,8 @@ pub enum Probe {
 /// 查看根目录 `root` 下变化了的各个路径（相对路径，以 `/` 分隔，按 [`Path`] 的顺序排好）现在的
 /// 样子；`layers` 是收录的层数（从 1 起，为 `None` 时不限），目录只收录到这一层。
 ///
-/// 是否收录按所在目录的忽略规则，与遍历时相同；空的相对路径是根目录本身。`cancel` 置位时提前
-/// 返回，结果不全。
+/// 是否收录按所在目录的忽略规则，被上级忽略的子仓库按自己的规则收录；空路径是根目录本身。
+/// `cancel` 置位时提前返回，结果不全。
 pub fn probe(
     root: &Path,
     paths: &[String],
@@ -243,34 +255,42 @@ pub fn gather(
     if layers.is_some_and(|layers| depth >= layers) {
         return;
     }
-    if !dir.is_empty() {
-        dirs.push(dir.to_owned());
-    }
     let base = if dir.is_empty() {
         root.to_path_buf()
     } else {
         root.join(dir)
     };
-    let walk = walker(&base)
-        .max_depth(layers.map(|layers| layers - depth))
-        .build();
-    for entry in walk.flatten() {
-        if cancel.load(Relaxed) {
-            return;
-        }
-        let Some(kind) = entry.file_type() else {
+    let remaining = layers.map_or(usize::MAX, |layers| layers - depth);
+    let nested = nested_repositories_within(&base, remaining, cancel);
+    for base in std::iter::once(base).chain(nested) {
+        let Ok(relative) = base.strip_prefix(root) else {
             continue;
         };
-        if entry.depth() == 0 {
-            continue;
+        if let Some(dir) = slashed(relative) {
+            dirs.push(dir);
         }
-        let Some(path) = entry.path().strip_prefix(root).ok().and_then(slashed) else {
-            continue;
-        };
-        if is_listed_file(kind, entry.path()) {
-            files.push(path);
-        } else if kind.is_dir() && layers.is_none_or(|layers| depth + entry.depth() < layers) {
-            dirs.push(path);
+        let depth = relative.components().count();
+        let walk = walker(&base)
+            .max_depth(layers.map(|layers| layers - depth))
+            .build();
+        for entry in walk.flatten() {
+            if cancel.load(Relaxed) {
+                return;
+            }
+            if entry.depth() == 0 {
+                continue;
+            }
+            let Some(kind) = entry.file_type() else {
+                continue;
+            };
+            let Some(path) = entry.path().strip_prefix(root).ok().and_then(slashed) else {
+                continue;
+            };
+            if is_listed_file(kind, entry.path()) {
+                files.push(path);
+            } else if kind.is_dir() && layers.is_none_or(|layers| depth + entry.depth() < layers) {
+                dirs.push(path);
+            }
         }
     }
 }

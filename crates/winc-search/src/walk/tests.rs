@@ -109,8 +109,19 @@ fn ignored_repositories_below_a_folder_are_found() {
     let found = nested_repositories(&root, &AtomicBool::new(false));
     assert_eq!(found, [root.join("sub"), root.join("sub/lib")]);
 
-    // 内容搜索遍历这些版本库，各按自己的规则。
+    // 目录深度仍以工作区为准，被忽略的普通目录不收录。
     std::fs::write(root.join("sub/pom.xml"), "x").unwrap();
+    std::fs::write(root.join("sub/lib/deep.txt"), "x").unwrap();
+    let limited = probe(&root, &[String::new()], Some(2), &AtomicBool::new(false));
+    let [Probe::Dir { files, dirs }] = limited.as_slice() else {
+        panic!("{limited:?}");
+    };
+    assert!(files.iter().any(|path| path == "sub/pom.xml"));
+    assert!(dirs.iter().any(|path| path == "sub"));
+    assert!(!dirs.iter().any(|path| path == "sub/lib"));
+    assert!(!files.iter().any(|path| path == "sub/lib/deep.txt"));
+
+    // 内容搜索遍历这些版本库，各按自己的规则。
     std::fs::write(root.join("sub/vendor/skip.txt"), "x").unwrap();
     std::fs::write(root.join("other/x.txt"), "x").unwrap();
     let filter = crate::Filter::new(&root, "", "").unwrap();

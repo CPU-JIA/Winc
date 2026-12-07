@@ -390,6 +390,28 @@ fn an_ignored_nested_repository_is_indexed_by_its_own_rules() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// 重新收录普通目录时，它下面受忽略规则排除的子仓库仍按自己的规则收录。
+#[test]
+fn refreshing_an_ancestor_keeps_ignored_nested_repositories() {
+    let root = crate::test_util::scratch("index-nested-refresh");
+    write(&root, ".git/HEAD");
+    std::fs::write(root.join(".gitignore"), "/projects/repo/\n").unwrap();
+    write(&root, "projects/repo/.git/HEAD");
+    write(&root, "projects/repo/a.txt");
+    let index = FileIndex::collect_now(&root);
+    assert!(paths(&index).contains(&"projects/repo/a.txt"));
+
+    write(&root, "projects/repo/b.txt");
+    let cancel = AtomicBool::new(false);
+    let changed = [root.join("projects"), root.join("projects/repo/b.txt")];
+    let patched = updated(&root, &index.files, &changed, &cancel).unwrap();
+    assert_eq!(
+        patched.paths.iter().collect::<Vec<_>>(),
+        paths(&FileIndex::collect_now(&root)),
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 /// 没有 `.git` 的目录（如下载的源码包）里，它自己的 `.gitignore` 同样生效。
 #[test]
 fn a_folder_without_a_repository_keeps_its_own_ignore_rules() {
