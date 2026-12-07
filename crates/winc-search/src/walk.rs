@@ -188,12 +188,14 @@ pub fn probe(
             continue;
         };
         let (parent, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+        let kind = metadata.kind;
         let allowed = rel.is_empty()
             || listed
                 .entry(parent)
                 .or_insert_with(|| listed_names(&root.join(parent)))
-                .contains(name);
-        let kind = metadata.kind;
+                .contains(name)
+            // 忽略的子仓库仍以自己为根收录，显式排除的目录除外。
+            || kind.is_dir() && !excluded(&path, true) && is_repository(&path);
         found.push(if !allowed {
             Probe::Unlisted
         } else if is_listed_file(kind, &path) {

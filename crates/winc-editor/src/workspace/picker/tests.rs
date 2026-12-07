@@ -368,6 +368,25 @@ fn an_ignored_nested_repository_is_indexed_by_its_own_rules() {
     let files = updated(&root, &index.files, &changed, &cancel).expect("新目录收录进来");
     assert!(files.paths.iter().any(|p| p == "sub/src/Main.java"));
 
+    // 目录本身收到变化通知时也保留索引，并按子仓库的规则重新收录。
+    write(&root, "sub/src/Other.java");
+    write(&root, "sub/target/new.class");
+    let changed = [root.join("sub"), root.join("sub/src/Other.java")];
+    let patched = updated(&root, &files, &changed, &cancel).expect("仓库目录有新文件");
+    assert_eq!(
+        patched.paths.iter().collect::<Vec<_>>(),
+        paths(&FileIndex::collect_now(&root)),
+    );
+
+    // 失去仓库边界后，这个目录再由上级的规则忽略。
+    std::fs::remove_file(root.join("sub/.git/HEAD")).unwrap();
+    std::fs::remove_dir(root.join("sub/.git")).unwrap();
+    let patched = updated(&root, &patched, &changed, &cancel).expect("不再收录子目录");
+    assert_eq!(
+        patched.paths.iter().collect::<Vec<_>>(),
+        paths(&FileIndex::collect_now(&root)),
+    );
+
     let _ = std::fs::remove_dir_all(&root);
 }
 
