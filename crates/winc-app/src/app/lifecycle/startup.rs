@@ -352,7 +352,7 @@ impl App {
 
             let windows = proxy.clone();
             crate::macos::add_window_menus(move || {
-                let _ = windows.send_event(UserEvent::NewWindow);
+                let _ = windows.send_event(UserEvent::DockNewWindow);
             });
 
             let reopen = proxy.clone();

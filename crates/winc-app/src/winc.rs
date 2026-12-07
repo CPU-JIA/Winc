@@ -1349,6 +1349,14 @@ impl ApplicationHandler<Envelope> for Winc {
         match envelope.event {
             UserEvent::Launched(launch, answer) => self.launched(event_loop, *launch, answer),
             UserEvent::Opened(targets) => self.opened(event_loop, &targets),
+            UserEvent::DockNewWindow => {
+                // 程序坞菜单可在别的应用位于前台时使用，显示新窗口后还需要激活应用。
+                if let Some(key) = self.new_window(event_loop, None, None, true)
+                    && let Some(app) = self.by_key(key)
+                {
+                    app.raise();
+                }
+            }
             UserEvent::UpdateFound(version) => {
                 *self.shared.update.borrow_mut() = version;
                 for slot in &mut self.windows {
