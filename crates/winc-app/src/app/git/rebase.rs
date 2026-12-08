@@ -424,10 +424,20 @@ impl App {
     pub(in crate::app) fn rebase_wheel(&mut self, dy: f32) {
         let list = self.dialog_layout().list;
         self.with_rebase(|form, _| {
-            let content = form.rows.len() as f32 * REBASE_ROW_H;
-            form.scroll = (form.scroll - dy).clamp(0.0, (content - list.h).max(0.0));
+            if !form.message_only() {
+                let content = form.rows.len() as f32 * REBASE_ROW_H;
+                form.scroll = (form.scroll - dy).clamp(0.0, (content - list.h).max(0.0));
+            }
         });
-        self.request_redraw();
+    }
+
+    /// 滚动编辑提交说明或压缩提交对话框的信息框。上限在绘制时按折行后的行数收紧。
+    pub(in crate::app) fn rebase_message_wheel(&mut self, dy: f32) {
+        self.with_rebase(|form, field| {
+            if form.message_only() {
+                field.view.scroll = (field.view.scroll - dy).max(0.0);
+            }
+        });
     }
 
     /// 返回交互式变基对话框的 [`FormPlan`]。

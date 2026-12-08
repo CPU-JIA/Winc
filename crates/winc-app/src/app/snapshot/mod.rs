@@ -25,6 +25,7 @@ mod git;
 mod git_blame_preview;
 mod git_layout;
 mod git_repository_log;
+mod git_reword_scroll;
 mod input;
 #[cfg(unix)]
 mod lsp;

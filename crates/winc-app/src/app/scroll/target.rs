@@ -5,6 +5,7 @@
 
 use super::*;
 
+use crate::app::git::form::FormKind;
 use crate::app::workspace::picker::picker_span;
 
 /// 滚轮、触控板和触摸惯性滚动的区域。
@@ -14,8 +15,10 @@ pub(crate) enum ScrollTarget {
     Blocked,
     /// 窗口内的菜单：滚动鼠标所在的一级。
     Popup,
-    /// 对话框打开时只滚动交互式变基的列表，下方的内容不滚动。
+    /// 交互式变基的提交列表。
     Dialog,
+    /// 编辑提交说明或压缩提交对话框的信息框。
+    RebaseMessage,
     /// 设置浮层的正文。
     Settings,
     /// 设置浮层的分类列表。
@@ -98,10 +101,16 @@ impl App {
         if self.popup().is_some() {
             return ScrollTarget::Popup;
         }
-        if self.overlays.form_dialog.is_some() {
+        if let Some(dialog) = &self.overlays.form_dialog {
             return if self.picker_chooses_form_base() {
                 if l.picker.contains(x, y) {
                     ScrollTarget::Picker
+                } else {
+                    ScrollTarget::Blocked
+                }
+            } else if matches!(&dialog.kind, FormKind::Rebase(form) if form.message_only()) {
+                if self.dialog_layout().branch.contains(x, y) {
+                    ScrollTarget::RebaseMessage
                 } else {
                     ScrollTarget::Blocked
                 }
@@ -242,6 +251,7 @@ impl App {
                 self.pointer.mouse = mouse;
             }
             ScrollTarget::Dialog => self.rebase_wheel(dy),
+            ScrollTarget::RebaseMessage => self.rebase_message_wheel(dy),
             ScrollTarget::Settings => self.settings_scroll_by(dy),
             ScrollTarget::SettingsNav => self.settings_nav_scroll_by(dy),
             ScrollTarget::TerminalFind(on_field) => {
