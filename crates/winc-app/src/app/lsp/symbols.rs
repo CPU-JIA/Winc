@@ -375,7 +375,7 @@ fn vue_template_tags_stay_sticky_with_lsp() {
     let main = symbol("main", 8, 1, 46, 2, vec![section]);
     let template = symbol("template", 2, 0, 47, 0, vec![main]);
     app.accept_lsp_symbols(id, revision, encoding, vec![template]);
-    app.editor.active_mut().unwrap().scroll_line = 6.0;
+    crate::app::scroll::set_scroll_line(app.editor.active_mut().unwrap(), 6.0);
     shoot_if_asked(&mut app, "vue-template-sticky");
     let lines: Vec<_> = app.sticky_rows().into_iter().map(|row| row.line).collect();
     assert_eq!(lines, [0, 1, 2, 3]);
