@@ -123,7 +123,7 @@ fn use_vscode_keys() {
 /// 打开 `path`（目录或文件），按给定主题准备好一个画进内存的界面。
 ///
 /// `path` 为文件时，按命令行打开文件的流程先打开其所在目录，再打开该文件。
-fn app_with(path: &Path, dark: bool) -> App {
+pub(super) fn app_with(path: &Path, dark: bool) -> App {
     let mut app = blank_app(dark);
     if !path.is_dir()
         && let Some(parent) = path.parent()
@@ -458,7 +458,7 @@ fn shoot(app: &mut App, name: &str) {
 ///
 /// 供平时运行的测试顺带留图。整窗截图未压缩，调试构建下写一张约需 1 秒（本机实测），没有要求
 /// 时只绘制。
-fn shoot_if_asked(app: &mut App, name: &str) {
+pub(super) fn shoot_if_asked(app: &mut App, name: &str) {
     if std::env::var_os("WINC_SNAPSHOT_DIR").is_some() {
         shoot(app, name);
     } else {

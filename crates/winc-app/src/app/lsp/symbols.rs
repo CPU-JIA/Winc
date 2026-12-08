@@ -123,20 +123,23 @@ impl App {
         encoding: PositionEncoding,
         symbols: Vec<DocumentSymbol>,
     ) {
-        let Some(rope) = self
+        let Some(doc) = self
             .editor
             .document(id)
             .filter(|doc| doc.revision == revision && doc.lsp_attached())
-            .and_then(|doc| doc.text().rope())
         else {
             return;
         };
+        let Some(rope) = doc.text().rope() else {
+            return;
+        };
+        let vue = doc.highlighter.language().id == "vue";
         let mut entry = Entry {
             revision,
             symbols: Vec::new(),
             blocks: Vec::new(),
         };
-        collect(&mut entry, rope, encoding, symbols, 0, None);
+        collect(&mut entry, rope, encoding, symbols, 0, None, vue);
         entry
             .symbols
             .sort_by_key(|symbol| (symbol.line, symbol.col));
@@ -220,6 +223,7 @@ fn collect(
     items: Vec<DocumentSymbol>,
     depth: usize,
     parent: Option<&str>,
+    vue: bool,
 ) {
     for item in items {
         let line = item.selection.start.line;
@@ -240,8 +244,15 @@ fn collect(
         let end = item.range.end.line.min(rope.len_lines().saturating_sub(1));
         let end = end.saturating_sub(usize::from(item.range.end.character == 0));
         // rust-analyzer 将 impl 报为 Object（19），需要保留为外层范围。
+        // Vue 语言服务器将模板标签报为 Field（8），其范围从 '<' 开始。
+        let vue_tag = vue
+            && item.kind == 8
+            && encoding
+                .offset(rope, item.range.start)
+                .and_then(|start| rope.get_char(start))
+                == Some('<');
         // 完整范围可能从文档注释开始，固定行使用与大纲相同的符号位置。
-        if end > line && (kind != SymbolKind::Variable || item.kind == 19) {
+        if end > line && (kind != SymbolKind::Variable || item.kind == 19 || vue_tag) {
             entry.blocks.push(Block {
                 start: line,
                 end,
@@ -264,6 +275,7 @@ fn collect(
             item.children,
             depth + 1,
             Some(&item.name),
+            vue,
         );
     }
 }
@@ -302,9 +314,69 @@ fn blocks_start_at_the_name_and_keep_the_impl() {
         symbols: Vec::new(),
         blocks: Vec::new(),
     };
-    collect(&mut entry, &rope, PositionEncoding::Utf16, items, 0, None);
+    collect(
+        &mut entry,
+        &rope,
+        PositionEncoding::Utf16,
+        items,
+        0,
+        None,
+        false,
+    );
     let names: Vec<&str> = entry.symbols.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["App", "alpha"]);
     let blocks: Vec<_> = entry.blocks.iter().map(|b| (b.start, b.end)).collect();
     assert_eq!(blocks, [(0, 4), (2, 3)]);
+}
+
+#[cfg(test)]
+#[test]
+fn vue_template_tags_stay_sticky_with_lsp() {
+    use crate::app::snapshot::{app_with, shoot_if_asked};
+    use winc_lsp::{Position, Range, SyncKind};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("App.vue");
+    let text = format!(
+        "<template>\n  <main>\n    <section>\n      <div>\n{}      </div>\n    </section>\n  </main>\n</template>\n",
+        "        <p>Content</p>\n".repeat(40)
+    );
+    std::fs::write(&path, text).unwrap();
+    let mut app = app_with(&path, false);
+    let doc = app.editor.active_mut().unwrap();
+    assert_eq!(doc.highlighter.language().id, "vue");
+    let (id, revision) = (doc.id, doc.revision);
+    let encoding = PositionEncoding::Utf16;
+    assert!(doc.attach_lsp(1, encoding, SyncKind::Incremental).is_some());
+
+    // Vue 语言服务器使用 Module 表示模板块，用 Field 表示模板中的 HTML 标签。
+    let symbol = |name: &str, kind, first, last, indent, children| {
+        let range = Range {
+            start: Position {
+                line: first,
+                character: indent,
+            },
+            end: Position {
+                line: last,
+                character: indent + name.len() + 3,
+            },
+        };
+        DocumentSymbol {
+            name: name.to_owned(),
+            kind,
+            range,
+            selection: range,
+            children,
+        }
+    };
+    let paragraph = symbol("p", 8, 4, 4, 8, Vec::new());
+    let div = symbol("div", 8, 3, 44, 6, vec![paragraph]);
+    let section = symbol("section", 8, 2, 45, 4, vec![div]);
+    let main = symbol("main", 8, 1, 46, 2, vec![section]);
+    let template = symbol("template", 2, 0, 47, 0, vec![main]);
+    app.accept_lsp_symbols(id, revision, encoding, vec![template]);
+    app.editor.active_mut().unwrap().scroll_line = 6.0;
+    shoot_if_asked(&mut app, "vue-template-sticky");
+    let lines: Vec<_> = app.sticky_rows().into_iter().map(|row| row.line).collect();
+    assert_eq!(lines, [0, 1, 2, 3]);
 }
