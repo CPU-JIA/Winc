@@ -792,6 +792,89 @@ fn shift_maps_lines_around_an_edit() {
     assert_eq!(shift.map(1), Some((2, usize::MAX)));
 }
 
+/// 确认撤销和重做期间，后续服务器结果到达前，编辑范围之外仍有语义标记。
+#[cfg(test)]
+#[test]
+fn semantic_tokens_follow_undo_and_redo_until_refreshed() {
+    use winc_editor::Command;
+    use winc_lsp::SyncKind;
+
+    use crate::app::snapshot::{app_with, shoot};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("example.rs");
+    std::fs::write(
+        &path,
+        "let first = Some(1);\nlet middle = 0;\nlet last = Some(2);\n",
+    )
+    .unwrap();
+    let mut app = app_with(&path, true);
+    let doc = app.editor.active_mut().unwrap();
+    let rope = doc
+        .attach_lsp(1, PositionEncoding::Utf16, SyncKind::Incremental)
+        .unwrap();
+    let options = SemanticOptions {
+        types: vec!["variable".into()],
+        modifiers: vec![],
+        full: true,
+        delta: false,
+        range: false,
+    };
+    let full = decode(
+        SemanticTokens::Full {
+            id: None,
+            data: vec![0, 4, 5, 0, 0, 2, 4, 4, 0, 0],
+        },
+        None,
+        &options,
+        &rope,
+        PositionEncoding::Utf16,
+        doc.revision,
+        false,
+    );
+    assert!(full.is_some());
+    app.lsp.semantic.entries.insert(
+        doc.id,
+        DocumentTokens {
+            full,
+            ..DocumentTokens::default()
+        },
+    );
+    let tokens_at = |app: &App, row| {
+        let mut tokens = Vec::new();
+        app.lsp_highlight_line(
+            app.editor.active().unwrap(),
+            row,
+            0,
+            24,
+            &mut tokens,
+            &mut Vec::new(),
+        );
+        tokens
+    };
+    let first = Token {
+        start: 4,
+        end: 9,
+        kind: TokenKind::Variable,
+    };
+    let last = Token { end: 8, ..first };
+    app.jump_to(1, 0, 0);
+    app.run(Command::Insert("// 临时\n".into()));
+    assert_eq!(tokens_at(&app, 3), [last]);
+
+    app.run(Command::Undo);
+    if std::env::var_os("WINC_SNAPSHOT_DIR").is_some() {
+        shoot(&mut app, "undo-semantic");
+    }
+    assert_eq!(tokens_at(&app, 0), [first]);
+    assert_eq!(tokens_at(&app, 2), [last]);
+
+    app.run(Command::Redo);
+    assert_eq!(tokens_at(&app, 0), [first]);
+    assert!(tokens_at(&app, 1).is_empty());
+    assert_eq!(tokens_at(&app, 3), [last]);
+}
+
 /// 检查范围缓存释放原始数组、全文增量基准保留并收缩缓冲区，且后续增量仍可合并。
 #[cfg(test)]
 #[test]

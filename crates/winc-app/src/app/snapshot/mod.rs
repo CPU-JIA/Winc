@@ -123,7 +123,7 @@ fn use_vscode_keys() {
 /// 打开 `path`（目录或文件），按给定主题准备好一个画进内存的界面。
 ///
 /// `path` 为文件时，按命令行打开文件的流程先打开其所在目录，再打开该文件。
-fn app_with(path: &Path, dark: bool) -> App {
+pub(super) fn app_with(path: &Path, dark: bool) -> App {
     let mut app = blank_app(dark);
     if !path.is_dir()
         && let Some(parent) = path.parent()
@@ -439,7 +439,7 @@ fn tree_row_center(app: &App, index: usize) -> (f32, f32) {
 /// 绘制一帧并保存为 `{name}.png`，并将文件路径输出到标准错误。
 ///
 /// 目录取环境变量 `WINC_SNAPSHOT_DIR`；未设置时使用系统临时目录下的 `winc-snapshots`。
-fn shoot(app: &mut App, name: &str) {
+pub(super) fn shoot(app: &mut App, name: &str) {
     paint(app);
     let renderer = app.frame.renderer.take().unwrap();
 

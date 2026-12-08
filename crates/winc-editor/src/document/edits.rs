@@ -31,6 +31,22 @@ impl Document {
         self.edits.push(self.revision, line, offset);
     }
 
+    /// 记录刚撤销或重做的单处改动。改动前后起点之前的文本相同，可用当前文本换算字节起点。
+    pub(crate) fn note_history_edit(&mut self, first: usize, removed: usize, inserted: usize) {
+        let Some(start) = self
+            .text
+            .rope()
+            .and_then(|rope| rope.try_char_to_byte(first).ok())
+        else {
+            return;
+        };
+        let edit = ByteEdit {
+            old: start..start + removed,
+            new: start..start + inserted,
+        };
+        self.edits.set_bytes(self.revision, edit, true);
+    }
+
     /// 返回从版本 `revision` 至今始终未变的开头行数：此后的每次改动都位于这些行之下。
     ///
     /// 只记录最近 64 次改动；版本更早，或期间发生了编辑以外的变化（从磁盘重新读取、

@@ -254,6 +254,7 @@ impl History {
             selection: transaction.before,
             extra: transaction.extra_before.clone(),
             replaced: transaction.replaced_version(),
+            single_byte_lengths: single_byte_lengths(&transaction).map(|(old, new)| (new, old)),
         };
         self.undo_bytes -= transaction.bytes;
         self.redo.push(transaction);
@@ -386,12 +387,21 @@ impl History {
             extra: transaction.extra_after.clone(),
             first: transaction.first_offset(),
             replaced: transaction.replaced_version(),
+            single_byte_lengths: single_byte_lengths(&transaction),
         };
         self.undo_bytes += transaction.bytes;
         self.undo.push(transaction);
         self.sealed = true;
         Some(result)
     }
+}
+
+/// 事务只有一处修改时，返回删除和插入的字节数。
+fn single_byte_lengths(transaction: &Transaction) -> Option<(usize, usize)> {
+    let [change] = transaction.changes.as_slice() else {
+        return None;
+    };
+    Some((change.removed.len(), change.inserted.len()))
 }
 
 /// 从 `text` 中撤回 `transaction` 的全部修改：按相反顺序删去插入的文本，恢复删除的文本。
@@ -423,7 +433,7 @@ fn heap(text: &String) -> usize {
     text.capacity().next_multiple_of(16)
 }
 
-/// 撤销或重做之后的状态：选区和修改涉及的最小位置。
+/// 撤销或重做之后的状态：选区和修改范围。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Restored {
     /// 主选区。
@@ -432,6 +442,8 @@ pub struct Restored {
     pub extra: Vec<Selection>,
     /// 修改涉及的最小位置（`char` 偏移），从这一行起重新高亮。
     pub first: usize,
+    /// 改动只有一处时，从 `first` 删除和插入的 UTF-8 字节数，按实际执行的方向。
+    pub single_byte_lengths: Option<(usize, usize)>,
     /// 撤回或重做的是整体替换（[`EditKind::Replaced`]）时为它的版本号：文本没有改动，由调用方
     /// 换回这一版本保存的文本。
     pub replaced: Option<u64>,

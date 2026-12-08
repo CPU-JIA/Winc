@@ -404,10 +404,14 @@ impl Document {
             selection,
             extra,
             first,
+            single_byte_lengths,
             ..
         }) = result
         {
             self.after_change(first);
+            if let Some((removed, inserted)) = single_byte_lengths {
+                self.note_history_edit(first, removed, inserted);
+            }
             self.redetect_line_ending();
             self.selection = selection.clamped(self.text.end_pos());
             self.restore_extra(extra);

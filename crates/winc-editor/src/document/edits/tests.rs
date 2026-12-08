@@ -1,6 +1,56 @@
 //! 改动日志的测试：未变的行数和合并后的字节范围。
 
+use winc_core::Selection;
+
 use super::*;
+use crate::{Command, DocumentId};
+
+#[test]
+fn undo_and_redo_record_the_byte_range_of_merged_typing() {
+    let mut doc = Document::from_text(DocumentId(1), "α旧\nlast");
+    doc.selection = Selection::new(1, 2);
+    doc.history.begin_group();
+    doc.execute(Command::Insert("🌱".into()), 10, 4);
+    doc.execute(Command::Insert("界".into()), 10, 4);
+    doc.history.end_group();
+
+    let revision = doc.revision;
+    doc.execute(Command::Undo, 10, 4);
+    assert_eq!(doc.text().rope().unwrap(), "α旧\nlast");
+    assert_eq!(
+        doc.byte_edit_since(revision),
+        Some(ByteEdit {
+            old: 2..9,
+            new: 2..5
+        }),
+    );
+
+    let revision = doc.revision;
+    doc.execute(Command::Redo, 10, 4);
+    assert_eq!(doc.text().rope().unwrap(), "α🌱界\nlast");
+    assert_eq!(
+        doc.byte_edit_since(revision),
+        Some(ByteEdit {
+            old: 2..5,
+            new: 2..9
+        }),
+    );
+}
+
+#[test]
+fn undo_and_redo_do_not_report_disjoint_changes_as_one_edit() {
+    let mut doc = Document::from_text(DocumentId(1), "ab\ncd");
+    doc.set_selections(vec![Selection::point(0), Selection::point(3)], 0);
+    doc.execute(Command::Insert("x".into()), 10, 4);
+
+    for (command, expected) in [(Command::Undo, "ab\ncd"), (Command::Redo, "xab\nxcd")] {
+        let revision = doc.revision;
+        doc.execute(command, 10, 4);
+        assert_eq!(doc.text().rope().unwrap(), expected);
+        assert_eq!(doc.byte_edit_since(revision), None);
+        assert_eq!(doc.byte_edits_since(revision), None);
+    }
+}
 
 /// 把 `text` 的 `range` 换成 `insert`，返回改动后的文本和改动。
 fn replace(text: &str, range: Range<usize>, insert: &str) -> (String, ByteEdit) {
