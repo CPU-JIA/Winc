@@ -580,12 +580,11 @@ pub fn parse(text: &str) -> Markdown {
     parse_with(text, SoftBreaks::Lines)
 }
 
-/// 解析 `text`，软换行按 `soft_breaks` 显示。
+/// 解析全文，识别文首的 YAML front matter，软换行按 `soft_breaks` 显示。
 pub fn parse_with(text: &str, soft_breaks: SoftBreaks) -> Markdown {
     parse_document(text, soft_breaks, true)
 }
 
-/// 解析全文或局部窗口。只有从文档开头解析时才识别 YAML front matter。
 fn parse_document(text: &str, soft_breaks: SoftBreaks, document_start: bool) -> Markdown {
     let mut builder = Builder {
         source: text,
