@@ -37,6 +37,79 @@ fn blocks_come_out_in_order() {
 }
 
 #[test]
+fn body_rules_are_not_metadata() {
+    let text = "## test divider\n\n---\ntest divider\ntest divider\n---\n";
+    let doc = parse(text);
+    assert!(
+        matches!(
+            doc.blocks.as_slice(),
+            [Block::Heading(2, _), Block::Rule(Some(_)), Block::Heading(2, title)]
+                if title.text == "test divider test divider"
+        ),
+        "{:?}",
+        doc.blocks
+    );
+    assert_eq!(&text[doc.ranges[1].clone()], "---\n");
+
+    let text = "# Heading\n\n---\nBetween\n\n---\n";
+    let doc = parse(text);
+    assert!(
+        matches!(
+            doc.blocks.as_slice(),
+            [Block::Heading(1, _), Block::Rule(Some(_)), Block::Paragraph(body), Block::Rule(Some(_))]
+                if body.text == "Between"
+        ),
+        "{:?}",
+        doc.blocks
+    );
+}
+
+#[test]
+fn opening_metadata_keeps_body_rules_and_reference_links() {
+    for closing in ["---", "..."] {
+        let text = format!(
+            "---\r\ntitle: Example\r\n{closing}\r\n---\r\n[link][id]\r\n\r\n---\r\n\r\n[id]: /target\r\n"
+        );
+        let doc = parse(&text);
+        assert!(
+            matches!(
+                doc.blocks.as_slice(),
+                [Block::Table { .. }, Block::Rule(Some(_)), Block::Paragraph(body), Block::Rule(Some(_))]
+                    if body.text == "link" && body.links == ["/target"]
+            ),
+            "{:?}",
+            doc.blocks
+        );
+        let link = doc.leaves.iter().find(|leaf| leaf.prose).unwrap();
+        assert_eq!(&text[link.range.clone()], "[link][id]\r\n");
+    }
+
+    let doc = parse("---\nitems:\n  - first\n...\n");
+    assert!(matches!(
+        doc.blocks.as_slice(),
+        [Block::Code { lang, text, .. }] if lang == "yaml" && text == "items:\n  - first"
+    ));
+}
+
+#[test]
+fn body_rules_survive_local_reparsing() {
+    let text = "# Heading\n\n---\n\nBetween\n\n---\n\nTail\n";
+    let mut doc = parse(text);
+    let old = "\nBetween\n\n---";
+    let new = "Changed\n\n---";
+    let start = text.find(old).unwrap();
+    let next = text.replacen(old, new, 1);
+    let lines = |b: usize| next[..b].matches('\n').count();
+    assert!(doc.reparse_local(
+        (start..start + old.len(), start..start + new.len()),
+        (next.len(), usize::MAX),
+        lines,
+        |range| next[range].to_owned()
+    ));
+    assert_eq!(doc, parse(&next));
+}
+
+#[test]
 fn inline_styles_and_links_are_runs() {
     let doc = parse("a **b *c*** ~~d~~ `e` [f](https://x.dev)  \ng");
     let inline = paragraph(&doc.blocks[0]);

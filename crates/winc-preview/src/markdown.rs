@@ -582,13 +582,23 @@ pub fn parse(text: &str) -> Markdown {
 
 /// 解析 `text`，软换行按 `soft_breaks` 显示。
 pub fn parse_with(text: &str, soft_breaks: SoftBreaks) -> Markdown {
+    parse_document(text, soft_breaks, true)
+}
+
+/// 解析全文或局部窗口。只有从文档开头解析时才识别 YAML front matter。
+fn parse_document(text: &str, soft_breaks: SoftBreaks, document_start: bool) -> Markdown {
     let mut builder = Builder {
         source: text,
         soft_breaks,
         ..Builder::default()
     };
-    let input = emphasis::Input::new(text);
-    for (event, range) in input.events() {
+    let front = document_start.then(|| syntax::front_matter(text)).flatten();
+    let body_start = front.as_ref().map_or(0, |(end, _)| *end);
+    let input = emphasis::Input::new(&text[body_start..]);
+    let body = input
+        .events()
+        .map(|(event, range)| (event, body_start + range.start..body_start + range.end));
+    for (event, range) in front.into_iter().flat_map(|(_, events)| events).chain(body) {
         // 顶层段落开头的 1–3 个空格不属于段落（CommonMark 4.8）；段落的范围从行首算起，段首
         // 输入的空格仍属于该段落，光标在其中有位置。
         let block_start =

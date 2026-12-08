@@ -125,10 +125,10 @@ fn mask(text: &str) -> Option<String> {
     for item in Parser::new_ext(text, options()).into_offset_iter() {
         let (event, range) = &item;
         match event {
-            Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::MetadataBlock(_)) => {
+            Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock) => {
                 literal = true;
             }
-            Event::End(TagEnd::CodeBlock | TagEnd::HtmlBlock | TagEnd::MetadataBlock(_)) => {
+            Event::End(TagEnd::CodeBlock | TagEnd::HtmlBlock) => {
                 literal = false;
             }
             // 只替换直接来自原文的行内文字，避开链接地址、代码、HTML 标签和公式。
